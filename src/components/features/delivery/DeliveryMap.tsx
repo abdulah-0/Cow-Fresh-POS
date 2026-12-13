@@ -9,12 +9,20 @@ interface DeliveryMapProps {
     stops: RouteStop[]
     route: OptimizedRoute | null
     completedStops: Set<number | string>
+    riderLocation?: { lat: number; lng: number } | null
     onStopClick: (stop: RouteStop) => void
 }
 
-export default function DeliveryMap({ stops, route, completedStops, onStopClick }: DeliveryMapProps) {
+export default function DeliveryMap({
+    stops,
+    route,
+    completedStops,
+    riderLocation,
+    onStopClick,
+}: DeliveryMapProps) {
     const mapRef = useRef<LeafletMap | null>(null)
     const containerRef = useRef<HTMLDivElement>(null)
+    const hasFitBoundsRef = useRef(false)
 
     useEffect(() => {
         if (!containerRef.current || mapRef.current) return
@@ -131,16 +139,62 @@ export default function DeliveryMap({ stops, route, completedStops, onStopClick 
             overlays.push(marker)
         })
 
+        // Render Rider's Live GPS Marker + live line to next pending stop
+        if (riderLocation) {
+            const riderIcon = L.divIcon({
+                className: '',
+                html: `
+                    <div style="position:relative;width:24px;height:24px;display:flex;align-items:center;justify-content:center;">
+                        <span style="position:absolute;width:24px;height:24px;border-radius:9999px;background:rgba(14,165,233,0.35);"></span>
+                        <span style="width:14px;height:14px;border-radius:9999px;background:#0284c7;border:2.5px solid white;box-shadow:0 2px 6px rgba(0,0,0,0.4);"></span>
+                    </div>
+                `,
+                iconSize: [24, 24],
+                iconAnchor: [12, 12],
+            })
+
+            const riderMarker = L.marker([riderLocation.lat, riderLocation.lng], { icon: riderIcon })
+                .addTo(map)
+                .bindPopup('<strong>Your Live Location</strong>')
+            overlays.push(riderMarker)
+
+            const nextPending = stops.find((s) => s.type === 'customer' && !completedStops.has(s.id) && s.lat && s.lng)
+            if (nextPending) {
+                const liveGuide = L.polyline(
+                    [
+                        [riderLocation.lat, riderLocation.lng],
+                        [nextPending.lat, nextPending.lng],
+                    ],
+                    {
+                        color: '#0284c7',
+                        weight: 3,
+                        opacity: 0.75,
+                        dashArray: '5, 8',
+                    }
+                ).addTo(map)
+                overlays.push(liveGuide)
+            }
+        }
+
         const validStops = stops.filter(s => s.lat && s.lng)
-        if (validStops.length > 1) {
+        if (validStops.length > 1 && !hasFitBoundsRef.current) {
             const bounds = L.latLngBounds(validStops.map(s => [s.lat, s.lng] as [number, number]))
             map.fitBounds(bounds, { padding: [40, 40] })
+            hasFitBoundsRef.current = true
         }
 
         return () => {
             overlays.forEach(layer => layer.remove())
         }
-    }, [stops, route, completedStops, onStopClick])
+    }, [stops, route, completedStops, riderLocation, onStopClick])
+
+    useEffect(() => {
+        hasFitBoundsRef.current = false
+    }, [stops])
+
+    const nextPendingStop = stops.find((s) => s.type === 'customer' && !completedStops.has(s.id))
+    const nextLeg = route?.legs?.find((l) => l.to === nextPendingStop?.name)
+    const firstInstruction = nextLeg?.steps?.[0]
 
     return (
         <div className="relative w-full rounded-xl overflow-hidden border border-gray-200">
@@ -158,7 +212,46 @@ export default function DeliveryMap({ stops, route, completedStops, onStopClick 
                     </>
                 )}
             </div>
-            <div ref={containerRef} style={{ height: '480px' }} />
+
+            {/* Live Next-Stop Directions HUD */}
+            {nextPendingStop && (
+                <div className="absolute bottom-3 left-3 right-3 z-[1000] bg-white/95 backdrop-blur-sm border border-blue-200 rounded-xl shadow-lg px-3.5 py-2.5 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                        <div className="flex items-center gap-2 text-[11px] font-semibold text-blue-700 uppercase tracking-wide">
+                            <span>Next Stop: {nextPendingStop.name}</span>
+                            {nextLeg && (
+                                <span className="text-gray-500 font-normal">
+                                    • {nextLeg.distanceKm} km (~{nextLeg.durationMin} min)
+                                </span>
+                            )}
+                        </div>
+                        <p className="text-xs font-medium text-gray-800 truncate mt-0.5">
+                            {firstInstruction?.instruction || nextPendingStop.address || 'Follow highlighted route'}
+                        </p>
+                    </div>
+                    <div className="flex items-center gap-2 flex-shrink-0">
+                        {riderLocation && mapRef.current && (
+                            <button
+                                type="button"
+                                onClick={() => mapRef.current?.setView([riderLocation.lat, riderLocation.lng], 15)}
+                                className="px-2.5 py-1.5 rounded-lg border border-sky-200 bg-sky-50 text-sky-700 text-xs font-semibold hover:bg-sky-100"
+                            >
+                                Center GPS
+                            </button>
+                        )}
+                        <a
+                            href={`https://www.google.com/maps/dir/?api=1&destination=${nextPendingStop.lat},${nextPendingStop.lng}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700"
+                        >
+                            Navigate →
+                        </a>
+                    </div>
+                </div>
+            )}
+
+            <div ref={containerRef} style={{ height: '500px' }} />
         </div>
     )
 }

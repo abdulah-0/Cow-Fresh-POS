@@ -23,6 +23,15 @@ function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): nu
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
 }
 
+function getCompassDirection(lat1: number, lng1: number, lat2: number, lng2: number): string {
+    const dLat = lat2 - lat1
+    const dLng = lng2 - lng1
+    const angle = (Math.atan2(dLng, dLat) * 180) / Math.PI
+    const normalized = (angle + 360) % 360
+    const dirs = ['North', 'Northeast', 'East', 'Southeast', 'South', 'Southwest', 'West', 'Northwest']
+    return dirs[Math.round(normalized / 45) % 8]
+}
+
 function buildHaversineFallback(stops: RouteStopInput[], reason: string) {
     const geometry: [number, number][] = stops.map(s => [s.lat, s.lng])
     let totalDistanceKm = 0
@@ -33,12 +42,21 @@ function buildHaversineFallback(stops: RouteStopInput[], reason: string) {
             stops[i].lat, stops[i].lng,
             stops[i + 1].lat, stops[i + 1].lng
         )
+        const durationMin = Math.round((dist / 30) * 60)
+        const bearing = getCompassDirection(stops[i].lat, stops[i].lng, stops[i + 1].lat, stops[i + 1].lng)
         totalDistanceKm += dist
         legs.push({
             from: stops[i].name,
             to: stops[i + 1].name,
             distanceKm: parseFloat(dist.toFixed(2)),
-            durationMin: Math.round((dist / 30) * 60), // assume 30 km/h avg speed
+            durationMin,
+            steps: [
+                {
+                    instruction: `Head ${bearing} toward ${stops[i + 1].name}${stops[i + 1].address ? ` (${stops[i + 1].address})` : ''}`,
+                    distanceKm: parseFloat(dist.toFixed(2)),
+                    durationMin,
+                },
+            ],
         })
     }
 
@@ -90,7 +108,7 @@ export async function POST(req: NextRequest) {
             },
             body: JSON.stringify({
                 coordinates,
-                instructions: false,
+                instructions: true,
                 optimize_waypoints: true,
             }),
         })
@@ -127,6 +145,14 @@ export async function POST(req: NextRequest) {
             to: stops[i + 1]?.name || `Stop ${i + 2}`,
             distanceKm: parseFloat(((seg.distance || 0) / 1000).toFixed(2)),
             durationMin: Math.round((seg.duration || 0) / 60),
+            steps: Array.isArray(seg.steps)
+                ? seg.steps.map((step: any) => ({
+                    instruction: step.instruction || 'Continue',
+                    distanceKm: parseFloat(((step.distance || 0) / 1000).toFixed(2)),
+                    durationMin: Math.round((step.duration || 0) / 60),
+                    streetName: step.name || undefined,
+                }))
+                : [],
         }))
 
         return NextResponse.json({

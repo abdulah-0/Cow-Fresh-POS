@@ -19,12 +19,13 @@ export async function getZones(): Promise<Zone[]> {
                 *,
                 rider:employees(
                     id, username,
-                    person:people(first_name, last_name)
+                    person:people(first_name, last_name, phone_number)
                 ),
                 customers(
                     id,
                     person:people(first_name, last_name, phone_number),
-                    delivery_address, latitude, longitude
+                    delivery_address, latitude, longitude,
+                    whatsapp_phone, whatsapp_opt_in
                 )
             `)
             .eq('deleted', false)
@@ -50,12 +51,13 @@ export async function getZoneById(zoneId: number): Promise<Zone | null> {
                 *,
                 rider:employees(
                     id, username,
-                    person:people(first_name, last_name)
+                    person:people(first_name, last_name, phone_number)
                 ),
                 customers(
                     id,
                     person:people(first_name, last_name, phone_number),
-                    delivery_address, latitude, longitude
+                    delivery_address, latitude, longitude,
+                    whatsapp_phone, whatsapp_opt_in
                 )
             `)
             .eq('id', zoneId)

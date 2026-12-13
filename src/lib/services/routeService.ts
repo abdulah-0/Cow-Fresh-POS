@@ -19,6 +19,13 @@ export interface RouteStop {
     type?: 'depot' | 'customer'
 }
 
+export interface DirectionStep {
+    instruction: string
+    distanceKm: number
+    durationMin: number
+    streetName?: string
+}
+
 export interface OptimizedRoute {
     fallback: boolean
     reason?: string
@@ -31,6 +38,7 @@ export interface OptimizedRoute {
         to: string
         distanceKm: number
         durationMin: number
+        steps?: DirectionStep[]
     }[]
 }
 
