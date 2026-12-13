@@ -1,8 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
-import { createClient } from '@/lib/supabase/client'
-import { Customer } from '@/types'
+import { getCustomers } from '@/lib/services/customersService'
 import {
     Dialog,
     DialogContent,
@@ -30,6 +29,8 @@ interface CustomerWithPerson {
     account_number?: string
     taxable: boolean
     discount_percent: number
+    whatsapp_phone?: string
+    whatsapp_opt_in?: boolean
     deleted: boolean
     created_at: string
     updated_at: string
@@ -59,32 +60,12 @@ export default function CustomerSelectDialog({
     const [showCustomerForm, setShowCustomerForm] = useState(false)
 
     const searchCustomers = useCallback(async (query: string) => {
-        if (!query.trim()) {
-            setCustomers([])
-            return
-        }
-
         setLoading(true)
         try {
-            const supabase = createClient()
-
-            // Search customers by name, phone, or email
-            const { data, error } = await supabase
-                .from('customers')
-                .select(`
-                    *,
-                    person:people (
-                        first_name,
-                        last_name,
-                        phone_number,
-                        email
-                    )
-                `)
-                .eq('deleted', false)
-                .or(`company_name.ilike.%${query}%,person.first_name.ilike.%${query}%,person.last_name.ilike.%${query}%,person.phone_number.ilike.%${query}%`)
-                .limit(20)
-
-            if (error) throw error
+            const data = await getCustomers({
+                search: query.trim() || undefined,
+                limit: 20,
+            })
 
             setCustomers((data || []) as CustomerWithPerson[])
             setSelectedIndex(0)
@@ -96,14 +77,17 @@ export default function CustomerSelectDialog({
         }
     }, [])
 
-    // Debounced search
+    // Load customers when dialog opens and debounce search input
     useEffect(() => {
+        if (!open) return
+
+        const delay = searchQuery.trim() ? 300 : 0
         const timer = setTimeout(() => {
             searchCustomers(searchQuery)
-        }, 300)
+        }, delay)
 
         return () => clearTimeout(timer)
-    }, [searchQuery, searchCustomers])
+    }, [open, searchQuery, searchCustomers])
 
     // Keyboard navigation
     useEffect(() => {
@@ -149,10 +133,7 @@ export default function CustomerSelectDialog({
 
     const handleCustomerSaved = () => {
         setShowCustomerForm(false)
-        // Refresh search to show new customer
-        if (searchQuery) {
-            searchCustomers(searchQuery)
-        }
+        searchCustomers(searchQuery)
     }
 
     return (
@@ -187,11 +168,15 @@ export default function CustomerSelectDialog({
                             </div>
                         )}
 
-                        {!loading && searchQuery && customers.length === 0 && (
+                        {!loading && customers.length === 0 && (
                             <div className="text-center py-8 text-gray-500">
                                 <User className="mx-auto h-12 w-12 text-gray-300 mb-2" />
                                 <p>No customers found</p>
-                                <p className="text-sm">Try a different search term or create a new customer</p>
+                                <p className="text-sm">
+                                    {searchQuery
+                                        ? 'Try a different search term or create a new customer'
+                                        : 'Create a new customer to attach them to this sale'}
+                                </p>
                             </div>
                         )}
 
@@ -233,7 +218,7 @@ export default function CustomerSelectDialog({
                                                     {customer.company_name || '-'}
                                                 </TableCell>
                                                 <TableCell className="text-sm text-gray-600">
-                                                    {customer.person?.phone_number || '-'}
+                                                    {customer.whatsapp_phone || customer.person?.phone_number || '-'}
                                                 </TableCell>
                                                 <TableCell className="text-sm text-gray-600">
                                                     {customer.person?.email || '-'}

@@ -205,6 +205,7 @@ export async function getCustomers(
     filters?: {
         search?: string
         taxable?: boolean
+        limit?: number
     }
 ): Promise<any[]> {
     const supabase = createClient()
@@ -220,21 +221,73 @@ export async function getCustomers(
             .eq('deleted', false)
             .order('id', { ascending: false })
 
-        if (filters?.search) {
-            // Search in person fields
-            query = query.or(
-                `person.first_name.ilike.%${filters.search}%,person.last_name.ilike.%${filters.search}%,person.email.ilike.%${filters.search}%,person.phone_number.ilike.%${filters.search}%,company_name.ilike.%${filters.search}%`
-            )
+        const trimmedSearch = filters?.search?.trim() || ''
+        const tokens = trimmedSearch ? trimmedSearch.toLowerCase().split(/\s+/).filter(Boolean) : []
+
+        if (tokens.length > 0) {
+            const safeTerm = tokens[0].replace(/[,()]/g, '')
+
+            if (safeTerm) {
+                const { data: peopleMatches, error: peopleError } = await supabase
+                    .from('people')
+                    .select('id')
+                    .or(
+                        `first_name.ilike.%${safeTerm}%,last_name.ilike.%${safeTerm}%,email.ilike.%${safeTerm}%,phone_number.ilike.%${safeTerm}%`
+                    )
+                    .limit(100)
+
+                if (peopleError) throw peopleError
+
+                const personIds = (peopleMatches || []).map((p: { id: number }) => p.id)
+                const customerFilters = [
+                    `company_name.ilike.%${safeTerm}%`,
+                    `account_number.ilike.%${safeTerm}%`,
+                    `whatsapp_phone.ilike.%${safeTerm}%`,
+                ]
+                if (personIds.length > 0) {
+                    customerFilters.push(`person_id.in.(${personIds.join(',')})`)
+                }
+                query = query.or(customerFilters.join(','))
+            }
         }
 
         if (filters?.taxable !== undefined) {
             query = query.eq('taxable', filters.taxable)
         }
 
+        if (filters?.limit && tokens.length <= 1) {
+            query = query.limit(filters.limit)
+        }
+
         const { data, error } = await query
 
         if (error) throw error
-        return data || []
+
+        let results = data || []
+
+        if (tokens.length > 1) {
+            results = results.filter((c: any) => {
+                const haystack = [
+                    c.person?.first_name,
+                    c.person?.last_name,
+                    c.company_name,
+                    c.person?.phone_number,
+                    c.whatsapp_phone,
+                    c.person?.email,
+                    c.account_number,
+                ]
+                    .filter(Boolean)
+                    .join(' ')
+                    .toLowerCase()
+
+                return tokens.every((t) => haystack.includes(t))
+            })
+            if (filters?.limit) {
+                results = results.slice(0, filters.limit)
+            }
+        }
+
+        return results
     } catch (error) {
         console.error('Error getting customers:', error)
         return []
