@@ -168,6 +168,7 @@ export async function completeSale(
                         total: total.toLocaleString('en-PK'),
                         currency: 'PKR',
                         items_summary: itemsSummary,
+                        sale_time: sale.sale_time || new Date().toISOString(),
                     },
                 })
             } catch (waErr) {
