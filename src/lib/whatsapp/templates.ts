@@ -48,10 +48,10 @@ export const WHATSAPP_TEMPLATES = {
             `${orderLine} has been successfully delivered!\n` +
             `📱 *Phone:* ${data.customerPhone}` +
             `${items}` +
-            `${amount}` +
             `${rider}` +
             `${time}` +
-            `${address}\n\n` +
+            `${address}` +
+            `${amount}\n\n` +
             `Thank you for choosing Cow Fresh Dairy! For any assistance, reply to this message.`
     },
 
@@ -64,9 +64,9 @@ export const WHATSAPP_TEMPLATES = {
         return `🥛 *Cow Fresh Dairy - Sales Receipt* 🥛\n\n` +
             `${greeting}` +
             `🧾 *Order #${data.orderNo}*\n` +
-            `🕒 *Date & Time:* ${time}\n` +
-            `💰 *Total:* ${currency} ${data.total}` +
-            `${items}\n\n` +
+            `🕒 *Date & Time:* ${time}` +
+            `${items}\n` +
+            `💰 *Total:* ${currency} ${data.total}\n\n` +
             `Thank you for shopping with us!`
     },
 
