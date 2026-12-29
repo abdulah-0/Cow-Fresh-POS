@@ -4,6 +4,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge'
 import { BarChart3, ShoppingCart, Package, Users, DollarSign, TrendingUp, ArrowUpRight, Clock, AlertTriangle, Droplets, Milk, Activity } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
+import { getUserRole } from '@/lib/serverRoleUtils'
+import { redirect } from 'next/navigation'
 import Link from 'next/link'
 
 
@@ -16,6 +18,13 @@ function getGreeting() {
 
 export default async function DashboardPage() {
     const supabase = await createClient()
+    const { data: { user } } = await supabase.auth.getUser()
+    if (user) {
+        const { roleName } = await getUserRole(user.id)
+        if (roleName === 'Rider') {
+            redirect('/delivery-routes')
+        }
+    }
 
     const today = new Date()
     today.setHours(0, 0, 0, 0)

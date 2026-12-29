@@ -106,22 +106,35 @@ export async function updateEmployee(employeeId: number, employee: Partial<Emplo
             if (personError) throw personError
         }
 
-        // Update employee
+        // Update employee (do not write non-existent password column)
         const updateData: any = {}
-        if (employee.username) updateData.username = employee.username
-        if (employee.password) updateData.password = employee.password
+        if (employee.username) updateData.username = employee.username.trim()
 
-        const { data, error } = await supabase
-            .from('employees')
-            .update(updateData)
-            .eq('id', employeeId)
-            .select(`
-                *,
-                person:people(*)
-            `)
-            .single()
-
-        if (error) throw error
+        let data: any = null
+        if (Object.keys(updateData).length > 0) {
+            const res = await supabase
+                .from('employees')
+                .update(updateData)
+                .eq('id', employeeId)
+                .select(`
+                    *,
+                    person:people(*)
+                `)
+                .single()
+            if (res.error) throw res.error
+            data = res.data
+        } else {
+            const res = await supabase
+                .from('employees')
+                .select(`
+                    *,
+                    person:people(*)
+                `)
+                .eq('id', employeeId)
+                .single()
+            if (res.error) throw res.error
+            data = res.data
+        }
         return data
     } catch (error) {
         console.error('Error updating employee:', error)

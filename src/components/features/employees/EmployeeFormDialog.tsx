@@ -100,14 +100,33 @@ export default function EmployeeFormDialog({
     }, [employee, reset])
 
     const onSubmit = async (data: EmployeeInput) => {
+        if (selectedRoleId === '') {
+            showToast('error', 'Please select a role for this employee')
+            return
+        }
+
         setLoading(true)
         try {
             if (employee) {
-                // Update existing employee (no auth changes)
-                const savedEmployee = await updateEmployee(employee.id, data)
-                if (selectedRoleId !== '') {
-                    await assignRoleToEmployee(employee.id, Number(selectedRoleId))
+                // Update existing employee profile
+                await updateEmployee(employee.id, data)
+                await assignRoleToEmployee(employee.id, Number(selectedRoleId))
+
+                // Sync email/password changes with Supabase Auth
+                if (data.password || data.person.email !== employee.person?.email) {
+                    const authRes = await fetch('/api/employees/update-auth', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            employeeId: employee.id,
+                            email: data.person.email,
+                            password: data.password || undefined,
+                        }),
+                    })
+                    const authResult = await authRes.json()
+                    if (!authRes.ok) throw new Error(authResult.error || 'Failed to update login credentials')
                 }
+
                 showToast('success', 'Employee updated successfully')
             } else {
                 // Create new employee WITH Auth account via API
@@ -120,14 +139,20 @@ export default function EmployeeFormDialog({
                         firstName: data.person.first_name,
                         lastName: data.person.last_name,
                         username: data.username,
-                        roleId: Number(selectedRoleId)
+                        roleId: Number(selectedRoleId),
+                        phoneNumber: data.person.phone_number,
+                        address1: data.person.address_1,
+                        city: data.person.city,
+                        state: data.person.state,
+                        zip: data.person.zip,
+                        comments: data.person.comments,
                     })
                 })
 
                 const result = await response.json()
                 if (!response.ok) throw new Error(result.error || 'Failed to create employee')
-                
-                showToast('success', 'Employee and Auth account created successfully')
+
+                showToast('success', 'Employee and login account created successfully')
             }
 
             onSaved()
@@ -218,23 +243,34 @@ export default function EmployeeFormDialog({
                             </Label>
                             <Input
                                 type="password"
-                                {...register('password', { required: !employee })}
-                                placeholder={employee ? 'Leave blank to keep current' : 'Enter password'}
+                                {...register('password', {
+                                    required: !employee ? 'Password is required' : false,
+                                    minLength: {
+                                        value: 6,
+                                        message: 'Password must be at least 6 characters',
+                                    },
+                                })}
+                                placeholder={employee ? 'Leave blank to keep current' : 'Min. 6 characters'}
                             />
+                            {errors.password && (
+                                <p className="text-sm text-red-500">{errors.password.message}</p>
+                            )}
                         </div>
                     </div>
 
                     <div className="grid grid-cols-2 gap-4">
                         <div className="space-y-2">
-                            <Label>Email</Label>
+                            <Label>Email (used for Login) <span className="text-red-500">*</span></Label>
                             <Input
                                 type="email"
                                 {...register('person.email', {
+                                    required: 'Email is required for login',
                                     pattern: {
                                         value: /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i,
                                         message: 'Invalid email address'
                                     }
                                 })}
+                                placeholder="rider@cowfresh.com"
                             />
                             {errors.person?.email && (
                                 <p className="text-sm text-red-500">{errors.person.email.message}</p>

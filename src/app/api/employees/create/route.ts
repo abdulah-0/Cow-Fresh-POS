@@ -25,17 +25,43 @@ export async function POST(request: Request) {
 
         // 2. Parse request body
         const body = await request.json()
-        const { email, password, firstName, lastName, username, roleId } = body
+        const {
+            email,
+            password,
+            firstName,
+            lastName,
+            username,
+            roleId,
+            phoneNumber,
+            address1,
+            city,
+            state,
+            zip,
+            comments,
+        } = body
 
-        if (!email || !password || !firstName || !lastName || !username || !roleId) {
-            return NextResponse.json({ error: 'Missing required fields' }, { status: 400 })
+        const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : ''
+        const cleanUsername = typeof username === 'string' ? username.trim() : ''
+
+        if (!cleanEmail || !password || !firstName || !lastName || !cleanUsername || !roleId) {
+            return NextResponse.json(
+                { error: 'Email, password, first name, last name, username, and role are required' },
+                { status: 400 }
+            )
+        }
+
+        if (String(password).length < 6) {
+            return NextResponse.json(
+                { error: 'Password must be at least 6 characters' },
+                { status: 400 }
+            )
         }
 
         const adminSupabase = createAdminClient()
 
         // 3. Create Auth User
         const { data: authUser, error: authError } = await adminSupabase.auth.admin.createUser({
-            email,
+            email: cleanEmail,
             password,
             email_confirm: true
         })
@@ -48,9 +74,15 @@ export async function POST(request: Request) {
         const { data: person, error: personError } = await adminSupabase
             .from('people')
             .insert({
-                first_name: firstName,
-                last_name: lastName,
-                email: email,
+                first_name: firstName.trim(),
+                last_name: lastName.trim(),
+                email: cleanEmail,
+                phone_number: phoneNumber || null,
+                address_1: address1 || null,
+                city: city || null,
+                state: state || null,
+                zip: zip || null,
+                comments: comments || null,
             })
             .select()
             .single()
@@ -67,7 +99,7 @@ export async function POST(request: Request) {
             .insert({
                 person_id: person.id,
                 user_id: authUser.user.id,
-                username: username,
+                username: cleanUsername,
                 role_id: roleId,
                 deleted: false,
             })

@@ -112,14 +112,14 @@ export default function DeliveryRoutesPage() {
 
             const { data: emp } = await supabase
                 .from('employees')
-                .select('id, username, role:roles(role_name), person:people(first_name, last_name, phone_number)')
+                .select('id, username, role:roles(name), person:people(first_name, last_name, phone_number)')
                 .eq('user_id', user.id)
                 .maybeSingle()
 
             if (emp) {
                 const roleObj = Array.isArray(emp.role) ? emp.role[0] : emp.role
                 const personObj = Array.isArray(emp.person) ? emp.person[0] : emp.person
-                const roleName = roleObj?.role_name || 'Staff'
+                const roleName = roleObj?.name || 'Staff'
                 setCurrentEmployee({
                     id: emp.id,
                     roleName,
