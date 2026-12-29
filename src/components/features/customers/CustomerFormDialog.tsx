@@ -34,6 +34,23 @@ export default function CustomerFormDialog({
     const [loading, setLoading] = useState(false)
     const { showToast } = useToast()
 
+    const EMPTY_DEFAULTS: CustomerInput = {
+        person: {
+            first_name: '',
+            last_name: '',
+            phone_number: '',
+            address_1: '',
+            city: '',
+            comments: '',
+        },
+        company_name: '',
+        discount_percent: 0,
+        zone_id: undefined,
+        delivery_address: '',
+        whatsapp_phone: '',
+        whatsapp_opt_in: false,
+    }
+
     const {
         register,
         handleSubmit,
@@ -42,27 +59,14 @@ export default function CustomerFormDialog({
         watch,
         formState: { errors },
     } = useForm<CustomerInput>({
-        defaultValues: {
-            person: {
-                first_name: '',
-                last_name: '',
-                phone_number: '',
-                address_1: '',
-                city: '',
-                comments: '',
-            },
-            company_name: '',
-            discount_percent: 0,
-            zone_id: undefined,
-            delivery_address: '',
-            whatsapp_phone: '',
-            whatsapp_opt_in: false,
-        },
+        defaultValues: EMPTY_DEFAULTS,
     })
 
     const selectedZoneId = watch('zone_id')
 
     useEffect(() => {
+        if (!open) return
+
         if (customer) {
             reset({
                 person: {
@@ -81,24 +85,9 @@ export default function CustomerFormDialog({
                 whatsapp_opt_in: Boolean(customer.whatsapp_opt_in),
             })
         } else {
-            reset({
-                person: {
-                    first_name: '',
-                    last_name: '',
-                    phone_number: '',
-                    address_1: '',
-                    city: '',
-                    comments: '',
-                },
-                company_name: '',
-                discount_percent: 0,
-                zone_id: undefined,
-                delivery_address: '',
-                whatsapp_phone: '',
-                whatsapp_opt_in: false,
-            })
+            reset(EMPTY_DEFAULTS)
         }
-    }, [customer, reset])
+    }, [open, customer, reset])
 
     const onSubmit = async (data: CustomerInput) => {
         setLoading(true)
@@ -114,6 +103,7 @@ export default function CustomerFormDialog({
                 await createCustomer(finalData)
                 showToast('success', 'Customer created successfully')
             }
+            reset(EMPTY_DEFAULTS)
             onSaved()
             onOpenChange(false)
         } catch (error) {
