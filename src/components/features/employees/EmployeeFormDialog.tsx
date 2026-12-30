@@ -14,8 +14,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { useToast } from '@/components/ui/toast'
-import { createEmployee, updateEmployee, EmployeeInput } from '@/lib/services/employeesService'
-import { getRoles, assignRoleToEmployee, type Role } from '@/lib/services/rolesService'
+import { getRoles, type Role } from '@/lib/services/rolesService'
+import type { EmployeeInput } from '@/lib/services/employeesService'
 import { Shield } from 'lucide-react'
 
 interface EmployeeFormDialogProps {
@@ -108,24 +108,29 @@ export default function EmployeeFormDialog({
         setLoading(true)
         try {
             if (employee) {
-                // Update existing employee profile
-                await updateEmployee(employee.id, data)
-                await assignRoleToEmployee(employee.id, Number(selectedRoleId))
+                // Update existing employee & Auth credentials via server Admin API
+                const response = await fetch('/api/employees/update', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        employeeId: employee.id,
+                        firstName: data.person.first_name,
+                        lastName: data.person.last_name,
+                        email: data.person.email,
+                        phoneNumber: data.person.phone_number,
+                        address1: data.person.address_1,
+                        city: data.person.city,
+                        state: data.person.state,
+                        zip: data.person.zip,
+                        comments: data.person.comments,
+                        username: data.username,
+                        roleId: Number(selectedRoleId),
+                        password: data.password || undefined,
+                    }),
+                })
 
-                // Sync email/password changes with Supabase Auth
-                if (data.password || data.person.email !== employee.person?.email) {
-                    const authRes = await fetch('/api/employees/update-auth', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            employeeId: employee.id,
-                            email: data.person.email,
-                            password: data.password || undefined,
-                        }),
-                    })
-                    const authResult = await authRes.json()
-                    if (!authRes.ok) throw new Error(authResult.error || 'Failed to update login credentials')
-                }
+                const result = await response.json()
+                if (!response.ok) throw new Error(result.error || 'Failed to update employee')
 
                 showToast('success', 'Employee updated successfully')
             } else {
