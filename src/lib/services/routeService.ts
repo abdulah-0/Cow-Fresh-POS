@@ -14,6 +14,7 @@ export interface RouteStop {
     name: string
     lat: number
     lng: number
+    hasCoords?: boolean
     address?: string
     phone?: string
     type?: 'depot' | 'customer'

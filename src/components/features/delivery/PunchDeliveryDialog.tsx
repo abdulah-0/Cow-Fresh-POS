@@ -121,7 +121,11 @@ export function PunchDeliveryDialog({
 
     if (!stop) return null
 
-    const mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${stop.lat},${stop.lng}`
+    const mapsUrl = stop.hasCoords !== false && stop.lat && stop.lng
+        ? `https://www.google.com/maps/dir/?api=1&destination=${stop.lat},${stop.lng}`
+        : stop.address
+            ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(stop.address)}`
+            : null
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -137,15 +141,17 @@ export function PunchDeliveryDialog({
                 <div className="rounded-xl border bg-slate-50 p-3.5 space-y-1.5 text-sm">
                     <div className="flex items-center justify-between gap-2">
                         <span className="font-bold text-base text-slate-900">{stop.name}</span>
-                        <a
-                            href={mapsUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 rounded-md bg-blue-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-blue-700"
-                        >
-                            <Navigation className="h-3 w-3" />
-                            Directions
-                        </a>
+                        {mapsUrl && (
+                            <a
+                                href={mapsUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 rounded-md bg-blue-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-blue-700"
+                            >
+                                <Navigation className="h-3 w-3" />
+                                Directions
+                            </a>
+                        )}
                     </div>
                     {stop.address && (
                         <p className="flex items-start gap-1.5 text-xs text-slate-600">

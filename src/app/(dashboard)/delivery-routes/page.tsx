@@ -179,57 +179,80 @@ export default function DeliveryRoutesPage() {
         // Load today's persisted deliveries for this zone
         await loadDeliveriesForZone(zone.id)
 
-        const customers = (zone.customers || []) as any[]
-        const customerStops: RouteStop[] = []
-
-        for (let idx = 0; idx < customers.length; idx++) {
-            const c = customers[idx]
-            let lat = c.latitude != null ? Number(c.latitude) : null
-            let lng = c.longitude != null ? Number(c.longitude) : null
-
-            if (lat == null || lng == null) {
-                const addr =
-                    c.delivery_address ||
-                    [c.person?.address_1, c.person?.city, c.person?.state].filter(Boolean).join(', ')
-                if (addr) {
-                    const resolved = await geocodeAddress(addr, c.id)
-                    if (resolved) {
-                        lat = resolved.lat
-                        lng = resolved.lng
-                    }
-                }
+        const customers = ((zone.customers || []) as any[]).filter((c) => !c.deleted)
+        const initialStops: RouteStop[] = customers.map((c, idx) => {
+            const lat = c.latitude != null ? Number(c.latitude) : null
+            const lng = c.longitude != null ? Number(c.longitude) : null
+            const addr =
+                c.delivery_address ||
+                [c.person?.address_1, c.person?.city, c.person?.state].filter(Boolean).join(', ') ||
+                ''
+            return {
+                id: c.id,
+                name:
+                    `${c.person?.first_name || ''} ${c.person?.last_name || ''}`.trim() ||
+                    `Customer ${idx + 1}`,
+                lat: lat ?? 0,
+                lng: lng ?? 0,
+                hasCoords: lat != null && lng != null,
+                address: addr,
+                phone: c.whatsapp_phone || c.person?.phone_number || '',
+                type: 'customer' as const,
             }
+        })
 
-            if (lat != null && lng != null) {
-                customerStops.push({
-                    id: c.id,
-                    name:
-                        `${c.person?.first_name || ''} ${c.person?.last_name || ''}`.trim() ||
-                        `Customer ${idx + 1}`,
-                    lat,
-                    lng,
-                    address: c.delivery_address || '',
-                    phone: c.whatsapp_phone || c.person?.phone_number || '',
-                    type: 'customer' as const,
-                })
-            }
-        }
+        // Show all customers immediately in Delivery Stops even before geocoding finishes
+        setStops([DEPOT, ...initialStops])
 
-        if (customerStops.length === 0) {
+        if (initialStops.length === 0) {
             if (!silent) {
-                showToast('error', 'No customer coordinates available for this zone.', 0)
+                showToast('info', 'No active customers are assigned to this zone yet.')
             }
-            setStops([DEPOT])
             routeCalcRef.current = false
             return
         }
 
-        const allStops = [DEPOT, ...customerStops]
-        setStops(allStops)
+        // Resolve any missing coordinates via server geocoder
+        const resolvedStops: RouteStop[] = [...initialStops]
+        let updatedAnyCoords = false
+
+        for (let idx = 0; idx < customers.length; idx++) {
+            const stop = resolvedStops[idx]
+            if (stop.hasCoords) continue
+
+            const c = customers[idx]
+            const addr = stop.address || `${zone.zone_name}, Rawalpindi, Pakistan`
+            const resolved = await geocodeAddress(addr, c.id)
+            if (resolved) {
+                resolvedStops[idx] = {
+                    ...stop,
+                    lat: resolved.lat,
+                    lng: resolved.lng,
+                    hasCoords: true,
+                }
+                updatedAnyCoords = true
+            }
+        }
+
+        if (updatedAnyCoords) {
+            setStops([DEPOT, ...resolvedStops])
+        }
+
+        const routableStops = [DEPOT, ...resolvedStops.filter((s) => s.hasCoords !== false)]
+        if (routableStops.length < 2) {
+            if (!silent) {
+                showToast(
+                    'info',
+                    'Customers listed in Delivery Stops, but none have GPS coordinates yet. Tap any stop to punch in a delivery.'
+                )
+            }
+            routeCalcRef.current = false
+            return
+        }
 
         setCalculatingRoute(true)
         try {
-            const optimized = await calculateOptimizedRoute(allStops)
+            const optimized = await calculateOptimizedRoute(routableStops)
             setRoute(optimized)
             if (optimized) {
                 setNoKeyWarning(optimized.fallback)
@@ -632,7 +655,14 @@ export default function DeliveryRoutesPage() {
                                                 {isDepot ? 'D' : idx}
                                             </span>
                                             <div className="flex-1 min-w-0">
-                                                <p className="font-medium truncate">{stop.name}</p>
+                                                <div className="flex items-center gap-1.5">
+                                                    <p className="font-medium truncate">{stop.name}</p>
+                                                    {!isDepot && stop.hasCoords === false && (
+                                                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 flex-shrink-0">
+                                                            No GPS
+                                                        </span>
+                                                    )}
+                                                </div>
                                                 {stop.address && (
                                                     <p className="text-xs text-gray-500 truncate">{stop.address}</p>
                                                 )}

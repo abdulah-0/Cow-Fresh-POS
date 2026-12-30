@@ -63,25 +63,36 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: 'No valid address found to geocode' }, { status: 400 })
         }
 
-        // 2. Rate-limit and query Nominatim API server-side
-        await throttleNominatimCall()
-
+        // 2. Rate-limit and query Nominatim API server-side with progressive fallbacks
         const userAgent = process.env.NOMINATIM_USER_AGENT || 'CowFreshPOS/1.0 (contact@cowfresh.example)'
-        const encodedAddress = encodeURIComponent(targetAddress.trim())
-        const nominatimUrl = `https://nominatim.openstreetmap.org/search?q=${encodedAddress}&format=json&limit=1`
 
-        const nomRes = await fetch(nominatimUrl, {
-            headers: { 'User-Agent': userAgent },
-        })
-
-        if (!nomRes.ok) {
-            return NextResponse.json(
-                { error: 'Failed to communicate with Nominatim geocoding service' },
-                { status: 502 }
-            )
+        const queryCandidates: string[] = [targetAddress.trim()]
+        const lower = targetAddress.toLowerCase()
+        if (!lower.includes('pakistan')) {
+            queryCandidates.push(`${targetAddress.trim()}, Rawalpindi, Pakistan`)
+            // Strip leading house/flat/plot numbers so street or sector can match
+            const stripped = targetAddress.replace(/^(house|h\.?|flat|plot|shop|street|st\.?)\s*#?\s*\d+[a-z]?[\s,/-]*/i, '').trim()
+            if (stripped && stripped !== targetAddress.trim()) {
+                queryCandidates.push(`${stripped}, Rawalpindi, Pakistan`)
+            }
         }
 
-        const data = await nomRes.json()
+        let data: any[] = []
+        for (const candidate of queryCandidates) {
+            await throttleNominatimCall()
+            const nominatimUrl = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(candidate)}&format=json&limit=1`
+            const nomRes = await fetch(nominatimUrl, {
+                headers: { 'User-Agent': userAgent },
+            })
+            if (nomRes.ok) {
+                const json = await nomRes.json()
+                if (Array.isArray(json) && json.length > 0) {
+                    data = json
+                    break
+                }
+            }
+        }
+
         if (!data || data.length === 0) {
             return NextResponse.json(
                 { error: `Address "${targetAddress}" could not be geocoded` },

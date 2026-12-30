@@ -79,7 +79,7 @@ export default function DeliveryMap({
         }
 
         stops.forEach((stop, idx) => {
-            if (!stop.lat || !stop.lng) return
+            if (stop.hasCoords === false || !stop.lat || !stop.lng) return
 
             const isDone = completedStops.has(stop.id)
             const isDepot = stop.type === 'depot'
@@ -158,7 +158,7 @@ export default function DeliveryMap({
                 .bindPopup('<strong>Your Live Location</strong>')
             overlays.push(riderMarker)
 
-            const nextPending = stops.find((s) => s.type === 'customer' && !completedStops.has(s.id) && s.lat && s.lng)
+            const nextPending = stops.find((s) => s.type === 'customer' && !completedStops.has(s.id) && s.hasCoords !== false && s.lat && s.lng)
             if (nextPending) {
                 const liveGuide = L.polyline(
                     [
@@ -176,7 +176,7 @@ export default function DeliveryMap({
             }
         }
 
-        const validStops = stops.filter(s => s.lat && s.lng)
+        const validStops = stops.filter(s => s.hasCoords !== false && s.lat && s.lng)
         if (validStops.length > 1 && !hasFitBoundsRef.current) {
             const bounds = L.latLngBounds(validStops.map(s => [s.lat, s.lng] as [number, number]))
             map.fitBounds(bounds, { padding: [40, 40] })
@@ -192,7 +192,7 @@ export default function DeliveryMap({
         hasFitBoundsRef.current = false
     }, [stops])
 
-    const nextPendingStop = stops.find((s) => s.type === 'customer' && !completedStops.has(s.id))
+    const nextPendingStop = stops.find((s) => s.type === 'customer' && !completedStops.has(s.id) && s.hasCoords !== false)
     const nextLeg = route?.legs?.find((l) => l.to === nextPendingStop?.name)
     const firstInstruction = nextLeg?.steps?.[0]
 

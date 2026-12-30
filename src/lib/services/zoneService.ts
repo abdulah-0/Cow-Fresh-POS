@@ -22,8 +22,8 @@ export async function getZones(): Promise<Zone[]> {
                     person:people(first_name, last_name, phone_number)
                 ),
                 customers(
-                    id,
-                    person:people(first_name, last_name, phone_number),
+                    id, deleted,
+                    person:people(first_name, last_name, phone_number, address_1, city, state),
                     delivery_address, latitude, longitude,
                     whatsapp_phone, whatsapp_opt_in
                 )
@@ -54,8 +54,8 @@ export async function getZoneById(zoneId: number): Promise<Zone | null> {
                     person:people(first_name, last_name, phone_number)
                 ),
                 customers(
-                    id,
-                    person:people(first_name, last_name, phone_number),
+                    id, deleted,
+                    person:people(first_name, last_name, phone_number, address_1, city, state),
                     delivery_address, latitude, longitude,
                     whatsapp_phone, whatsapp_opt_in
                 )
